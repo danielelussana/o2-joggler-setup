@@ -1,0 +1,11 @@
+[Unit]
+Description=OpenFrame Wi-Fi failover
+After=of-netplan.service network.target
+
+[Service]
+ExecStart=/usr/local/sbin/of-wifi-failover
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

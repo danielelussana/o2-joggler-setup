@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+## of-wifi-failover: preferisce la Wi-Fi primaria e passa a quella di riserva
+## quando la primaria non funziona. Interviene solo se eth0 non e' collegata.
+
+# I nomi delle reti stanno in un file locale, fuori dal repository.
+PRIMARY=""
+FALLBACK=""
+CONF=/etc/of-wifi-failover.conf
+[ -r "$CONF" ] && . "$CONF"
+if [ -z "$PRIMARY" ] || [ -z "$FALLBACK" ]; then
+	echo "impostare PRIMARY e FALLBACK in $CONF, poi riavviare il servizio"
+	exec sleep infinity
+fi
+WLAN="wlan0"
+LAN="eth0"
+INTERVAL=20        # secondi tra un controllo e l'altro
+MAXFAILS=3         # controlli falliti prima di cambiare rete
+CONNECTWAIT=45     # secondi concessi a una rete per diventare funzionante
+RETRY_MIN=300      # dalla riserva, primo tentativo di ritorno alla primaria
+RETRY_MAX=1800     # intervallo massimo tra i tentativi
+
+wpa() { wpa_cli -p /run/wpa_supplicant -i "$WLAN" "$@" 2>/dev/null; }
+netid() { wpa list_networks | awk -F'\t' -v s="$1" '$2==s{print $1; exit}'; }
+current() { wpa status | sed -n 's/^ssid=//p'; }
+
+lan_up() {
+	[ "$(cat /sys/class/net/$LAN/carrier 2>/dev/null)" = "1" ] &&
+		ip -4 addr show dev "$LAN" scope global | grep -q inet
+}
+
+healthy() {
+	wpa status | grep -q '^wpa_state=COMPLETED' || return 1
+	ip -4 addr show dev "$WLAN" scope global | grep -q inet || return 1
+	local gw host
+	gw=$(ip -4 route show default dev "$WLAN" | awk '{print $3; exit}')
+	for host in 1.1.1.1 8.8.8.8 $gw; do
+		ping -I "$WLAN" -c1 -W3 "$host" >/dev/null 2>&1 && return 0
+	done
+	return 1
+}
+
+visible() {
+	wpa scan >/dev/null
+	sleep 8
+	wpa scan_results | awk -F'\t' -v s="$1" '$5==s{f=1} END{exit !f}'
+}
+
+# Forza il collegamento a una rete, poi riabilita tutte le altre.
+switch_to() {
+	local id end rc=1
+	id=$(netid "$1")
+	[ -n "$id" ] || return 1
+	echo "provo la rete $1"
+	wpa select_network "$id" >/dev/null
+	end=$((SECONDS + CONNECTWAIT))
+	while [ $SECONDS -lt $end ]; do
+		sleep 5
+		if [ "$(current)" = "$1" ] && healthy; then rc=0; break; fi
+		lan_up && break
+	done
+	wpa enable_network all >/dev/null
+	[ $rc -eq 0 ] && echo "rete $1 funzionante" || echo "rete $1 non funzionante"
+	return $rc
+}
+
+fails=0
+retry=$RETRY_MIN
+next_retry=$((SECONDS + RETRY_MIN))
+target="$FALLBACK"
+
+while true; do
+	sleep $INTERVAL
+
+	# Le priorita' vanno riapplicate: netplan apply riavvia wpa_supplicant.
+	p=$(netid "$PRIMARY"); f=$(netid "$FALLBACK")
+	[ -n "$p" ] && wpa set_network "$p" priority 10 >/dev/null
+	[ -n "$f" ] && wpa set_network "$f" priority 5 >/dev/null
+
+	if lan_up; then
+		fails=0
+		continue
+	fi
+
+	if healthy; then
+		fails=0
+		if [ "$(current)" = "$FALLBACK" ] && [ $SECONDS -ge $next_retry ]; then
+			if visible "$PRIMARY"; then
+				if switch_to "$PRIMARY"; then
+					retry=$RETRY_MIN
+				else
+					switch_to "$FALLBACK"
+					retry=$((retry * 2))
+					[ $retry -gt $RETRY_MAX ] && retry=$RETRY_MAX
+				fi
+			fi
+			next_retry=$((SECONDS + retry))
+		fi
+		continue
+	fi
+
+	fails=$((fails + 1))
+	[ $fails -lt $MAXFAILS ] && continue
+	fails=0
+
+	# Alterna: se siamo su una rete si prova l'altra.
+	case "$(current)" in
+		"$PRIMARY") target="$FALLBACK" ;;
+		"$FALLBACK") target="$PRIMARY" ;;
+		*) [ "$target" = "$PRIMARY" ] && target="$FALLBACK" || target="$PRIMARY" ;;
+	esac
+	switch_to "$target"
+	next_retry=$((SECONDS + retry))
+done

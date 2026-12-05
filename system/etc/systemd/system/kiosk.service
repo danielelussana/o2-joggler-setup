@@ -1,0 +1,20 @@
+[Unit]
+Description=Kiosk X session (matchbox + mpv)
+After=systemd-user-sessions.service systemd-logind.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=of
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty
+TTYReset=yes
+TTYVHangup=yes
+UtmpIdentifier=tty1
+UtmpMode=user
+ExecStart=/usr/bin/startx -- -nocursor vt1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

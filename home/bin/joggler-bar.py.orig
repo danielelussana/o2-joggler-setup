@@ -1,0 +1,56 @@
+#!/usr/bin/python3
+# Barra touch in alto (finestra dock: matchbox la riserva e ridimensiona le app sotto).
+import os, subprocess, tkinter as tk
+
+H = os.path.expanduser("~")
+root = tk.Tk()
+root.overrideredirect(False)
+root.attributes("-type", "dock")
+root.geometry("800x56+0+0")
+armed = {}
+
+def run(cmd):
+    subprocess.Popen(cmd, shell=True)
+
+def once(name, cmd):
+    run(f"pgrep -x {name} >/dev/null || {cmd}")
+
+def calibra():
+    root.withdraw()  # il calibratore deve avere tutto lo schermo
+    p = subprocess.Popen([H + "/bin/calibra"])
+    def wait():
+        if p.poll() is None:
+            root.after(300, wait)
+        else:
+            root.deiconify()
+    wait()
+
+def confirm(btn, label, cmd):
+    # primo tap arma, secondo tap entro 3 s esegue
+    if armed.get(label):
+        run(cmd)
+        return
+    armed[label] = True
+    btn.config(text="Sicuro?", bg="#a33")
+    def reset():
+        armed[label] = False
+        btn.config(text=label, bg="#333")
+    root.after(3000, reset)
+
+items = [
+    ("Stream",    lambda b: run("pkill -x mpv")),
+    ("Browser",   lambda b: once("netsurf-gtk", "netsurf-gtk")),
+    ("Terminale", lambda b: once("xterm", "xterm -fa DejaVuSansMono -fs 14")),
+    ("Tastiera",  lambda b: run("pkill -x matchbox-keyboa || matchbox-keyboard")),
+    ("Calibra",   lambda b: calibra()),
+    ("Riavvia",   lambda b: confirm(b, "Riavvia", "sudo reboot")),
+    ("Spegni",    lambda b: confirm(b, "Spegni", "sudo poweroff")),
+]
+for i, (label, fn) in enumerate(items):
+    root.columnconfigure(i, weight=1, uniform="b")
+    b = tk.Button(root, text=label, font=("DejaVu Sans", 12), bg="#333", fg="white",
+                  activebackground="#666", activeforeground="white", bd=0, highlightthickness=0)
+    b.config(command=lambda b=b, fn=fn: fn(b))
+    b.grid(row=0, column=i, sticky="nsew", padx=1, pady=1)
+root.rowconfigure(0, weight=1)
+root.mainloop()

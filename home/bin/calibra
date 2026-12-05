@@ -1,0 +1,7 @@
+#!/bin/sh
+# Calibra il touch e salva il comando da riapplicare ad ogni avvio.
+out=$(DISPLAY=:0 xinput_calibrator --output-type xinput --no-timeout 2>/dev/null) || exit 1
+cmds=$(printf '%s\n' "$out" | grep -E '^\s*xinput ')
+[ -n "$cmds" ] || exit 1
+printf '%s\n' "$cmds" > "$HOME/.config/touch-cal.sh"
+sh "$HOME/.config/touch-cal.sh"
