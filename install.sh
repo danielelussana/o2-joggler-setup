@@ -9,10 +9,13 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "== pacchetti"
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends \
+# un pacchetto alla volta: con 490 MB di RAM un'installazione grossa puo' esaurire la memoria
+for pkg in \
     xinit xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev x11-utils x11-xserver-utils \
     matchbox-window-manager matchbox-keyboard python3-tk libxss1 xdotool xwallpaper xterm \
-    netsurf-gtk mpv curl xinput xinput-calibrator fonts-dejavu-core mpg123 alsa-utils htop
+    netsurf-gtk mpv curl samba python3-pygame python3-pil xinput xinput-calibrator fonts-dejavu-core mpg123 alsa-utils htop; do
+    sudo apt-get install -y --no-install-recommends "$pkg"
+done
 
 echo "== file utente"
 backup="$HOME/joggler-backup-$(date +%Y%m%d-%H%M%S)"
@@ -27,7 +30,8 @@ backup="$HOME/joggler-backup-$(date +%Y%m%d-%H%M%S)"
     mkdir -p "$HOME/$(dirname "$f")"
     cp "$SRC/home/$f" "$HOME/$f"
 done
-chmod +x "$HOME/bin/joggler-bar.py" "$HOME/bin/calibra"
+chmod +x "$HOME/bin/joggler-bar.py" "$HOME/bin/calibra" "$HOME/bin/photoframe.py"
+mkdir -p "$HOME/public"
 
 mkdir -p "$HOME/.config/netsurf"
 [[ -e "$HOME/.config/netsurf/Choices" ]] || cp "$SRC/examples/netsurf-Choices" "$HOME/.config/netsurf/Choices"
@@ -38,7 +42,21 @@ sudo install -D -m 644 "$SRC/system/etc/systemd/system/kiosk.service" /etc/syste
 sudo install -D -m 644 "$SRC/system/etc/systemd/system/kiosk.service.d/10-stop.conf" /etc/systemd/system/kiosk.service.d/10-stop.conf
 sudo install -D -m 644 "$SRC/system/etc/systemd/system/of-wifi-failover.service" /etc/systemd/system/of-wifi-failover.service
 sudo install -D -m 755 "$SRC/system/usr/local/sbin/of-wifi-failover" /usr/local/sbin/of-wifi-failover
+sudo install -D -m 755 "$SRC/system/usr/local/sbin/joggler-wifi" /usr/local/sbin/joggler-wifi
+# mDNS: risoluzione dei nomi .local / resolve .local names
+sudo install -D -m 644 "$SRC/system/etc/systemd/resolved.conf.d/mdns.conf" /etc/systemd/resolved.conf.d/mdns.conf
+for i in eth0 wlan0; do
+    sudo install -D -m 644 "$SRC/system/etc/systemd/network/mdns.conf" "/etc/systemd/network/10-netplan-$i.network.d/mdns.conf"
+done
+sudo systemctl restart systemd-resolved
+sudo networkctl reload
 [[ -e /etc/of-wifi-failover.conf ]] || sudo install -m 644 "$SRC/examples/of-wifi-failover.conf" /etc/of-wifi-failover.conf
+# share pubblica / public share
+[[ ! -e /etc/samba/smb.conf || -e /etc/samba/smb.conf.orig ]] || sudo cp /etc/samba/smb.conf /etc/samba/smb.conf.orig
+sudo install -m 644 "$SRC/system/etc/samba/smb.conf" /etc/samba/smb.conf
+chmod 711 "$HOME"
+sudo systemctl enable smbd nmbd
+sudo systemctl restart smbd nmbd
 sudo timedatectl set-timezone Europe/Rome
 
 sudo systemctl daemon-reload

@@ -1,0 +1,169 @@
+#!/usr/bin/python3
+"""Cambio rete Wi-Fi per la barra del Joggler (va eseguito con sudo).
+
+joggler-wifi status          reti attuali (JSON)
+joggler-wifi scan            reti visibili (JSON)
+joggler-wifi apply  < JSON   {"slot": "primary"|"fallback", "ssid": ..., "password": ...}
+Se la nuova rete non si collega, la configurazione precedente viene ripristinata.
+"""
+import json, os, re, shlex, subprocess, sys, time
+
+import yaml
+
+BOOT = "/boot/network.yaml"
+NETPLAN = "/etc/netplan/network.yaml"
+CONF = "/etc/of-wifi-failover.conf"
+WLAN = "wlan0"
+KEYS = {"primary": "PRIMARY", "fallback": "FALLBACK"}
+
+
+def sh(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+
+
+def wpa(*args):
+    return sh("wpa_cli", "-p", "/run/wpa_supplicant", "-i", WLAN, *args).stdout
+
+
+def unescape(text):
+    """wpa_cli scrive i caratteri non ASCII come \\xNN."""
+    raw = re.sub(rb"\\x([0-9a-fA-F]{2})|\\(.)",
+                 lambda m: bytes([int(m[1], 16)]) if m[1] else m[2], text.encode())
+    return raw.decode("utf-8", "replace")
+
+
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def write(path, data, mode=0o600):
+    with open(path, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    if not path.startswith("/boot/"):          # /boot e' FAT: niente permessi
+        os.chmod(path, mode)
+
+
+def current_names():
+    names = {"primary": "", "fallback": ""}
+    for line in read(CONF).decode().splitlines():
+        parts = shlex.split(line, comments=True)
+        if parts and "=" in parts[0]:
+            key, value = parts[0].split("=", 1)
+            for slot, name in KEYS.items():
+                if key == name:
+                    names[slot] = value
+    return names
+
+
+def scan():
+    wpa("scan")
+    time.sleep(7)
+    best = {}
+    for line in wpa("scan_results").splitlines()[1:]:
+        f = line.split("\t")
+        if len(f) < 5:
+            continue
+        ssid, signal = unescape(f[4]), int(f[2])
+        if ssid.strip("\0") and signal > best.get(ssid, -999):
+            best[ssid] = signal
+    return [{"ssid": s, "signal": v} for s, v in sorted(best.items(), key=lambda i: -i[1])]
+
+
+def connected(ssid):
+    status = dict(l.split("=", 1) for l in wpa("status").splitlines() if "=" in l)
+    if status.get("wpa_state") != "COMPLETED" or unescape(status.get("ssid", "")) != ssid:
+        return False
+    return "inet " in sh("ip", "-4", "addr", "show", "dev", WLAN, "scope", "global").stdout
+
+
+def network_id(ssid):
+    for line in wpa("list_networks").splitlines()[1:]:
+        f = line.split("\t")
+        if len(f) > 1 and unescape(f[1]) == ssid:
+            return f[0]
+    return None
+
+
+def try_connect(ssid, limit=60):
+    end = time.monotonic() + limit
+    selected = False
+    while time.monotonic() < end:
+        time.sleep(3)
+        if not selected:
+            nid = network_id(ssid)
+            if nid is not None:
+                wpa("select_network", nid)
+                selected = True
+        elif connected(ssid):
+            return True
+    return False
+
+
+def apply(req):
+    slot, ssid, password = req.get("slot"), req.get("ssid", ""), req.get("password", "")
+    if slot not in KEYS:
+        return False, "Richiesta non valida"
+    if not 1 <= len(ssid.encode()) <= 32 or not ssid.isprintable():
+        return False, "Nome rete non valido"
+    if password and not (8 <= len(password) <= 63 and password.isprintable()):
+        return False, "La password deve avere da 8 a 63 caratteri"
+    names = current_names()
+    other = "fallback" if slot == "primary" else "primary"
+    if ssid == names[other]:
+        return False, "Rete gia' usata nell'altra posizione"
+
+    saved = {p: read(p) for p in (BOOT, NETPLAN, CONF)}
+    data = yaml.safe_load(saved[BOOT])
+    points = data["network"]["wifis"][WLAN]["access-points"]
+    if names[slot] != ssid:
+        points.pop(names[slot], None)
+    points[ssid] = {"password": password} if password else {}
+    names[slot] = ssid
+    new_yaml = yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode()
+    new_conf = "".join("%s=%s\n" % (KEYS[s], shlex.quote(names[s])) for s in KEYS).encode()
+
+    ok = False
+    sh("systemctl", "stop", "of-wifi-failover")
+    try:
+        write(BOOT + ".bak", saved[BOOT])
+        write(BOOT, new_yaml)
+        write(NETPLAN, new_yaml)
+        write(CONF, new_conf, 0o644)
+        ok = sh("netplan", "apply").returncode == 0 and try_connect(ssid)
+    finally:
+        if not ok:
+            for path, content in saved.items():
+                write(path, content, 0o644 if path == CONF else 0o600)
+            sh("netplan", "apply")
+            time.sleep(5)
+        wpa("enable_network", "all")
+        sh("systemctl", "start", "of-wifi-failover")
+    if ok:
+        return True, "Collegato a " + ssid
+    return False, "Collegamento non riuscito: ripristinata la configurazione precedente"
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("serve sudo")
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    if action == "status":
+        result = current_names()
+    elif action == "scan":
+        result = scan()
+    elif action == "apply":
+        try:
+            ok, message = apply(json.load(sys.stdin))
+        except Exception as e:                     # mai il contenuto: potrebbe includere password
+            ok, message = False, "Errore: " + type(e).__name__
+        result = {"ok": ok, "message": message}
+    else:
+        sys.exit(__doc__)
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

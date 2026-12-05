@@ -8,7 +8,7 @@ Documento di contesto da fornire a un'altra chat. Rilevato il 5 dicembre 2026. N
 | Hardware | O2 Joggler (OpenPeak), Intel Atom Z520 1.33 GHz, i686 (32 bit), 490 MB RAM + zram |
 | Schermo | 800x480 touch (Cypress OpenPeak), retroilluminazione `/sys/class/backlight/openframe-bl/` (1-32) |
 | Disco | chiavetta USB: `/` 3,7 GB (circa 2,2 GB liberi), `/boot` 44 MB |
-| Sistema | OpenFrame su Debian 13 (trixie), kernel `6.18.50-openframe` |
+| Sistema | applicazioni, spegni schermo, pagina iniziale del browser, indirizzo dello stream, reti Wi-Fi (con ripristino se non si collega), calibrazione touch, password utente, colori del terminale, riavvia, spegni | |
 | Repository apt extra | `kernel.openbeak.net` e `linux.openbeak.net` |
 | Rete | `eth0` (r8169), `wlan0` (Ralink RT2770, rt2800usb); netplan + systemd-networkd |
 | Fuso | Europe/Rome |
@@ -34,9 +34,9 @@ Gli indirizzi sono assegnati via DHCP.
 | Browser | `netsurf-gtk`, home e ricerca DuckDuckGo Lite | 3.11 |
 | Terminale | `xterm -fa DejaVuSansMono -fs 14` | 398 |
 | Tastiera | `matchbox-keyboard`, layout in `~/.matchbox/keyboard.xml` | 0.2 |
-| Calibra | `~/bin/calibra` (`xinput_calibrator`), salva in `~/.config/touch-cal.sh` | 0.8.0 |
+| Photoframe | `~/bin/photoframe.py` (pygame + Pillow): immagini di `~/public` a rotazione con dissolvenza, un tocco chiude | |
 | Desktop | minimizza tutto e mostra sfondo e orologio | |
-| Sistema | elenco applicazioni con RAM e chiusura, spegni schermo, riavvia, spegni | |
+| Sistema | applicazioni, spegni schermo, pagina iniziale del browser, indirizzo dello stream, reti Wi-Fi (con ripristino se non si collega), calibrazione touch, password utente, colori del terminale, riavvia, spegni | |
 
 Altri strumenti installati: `htop`, `mpg123`, `alsa-utils`, `gxmessage`, `xwallpaper`, `xdotool`.
 
@@ -65,7 +65,15 @@ Altri strumenti installati: `htop`, `mpg123`, `alsa-utils`, `gxmessage`, `xwallp
 - **Schermo:** notte 19:00-9:30 (luminosità 16, spento dopo 60 s). Giorno: 32, attenuato a 8 dopo 120 s, spento dopo 600 s; lo stream in primo piano lo tiene acceso.
 - **Stream:** `/tmp/joggler-stream.off` lo sospende.
 
+## Aggiunte del 5 dicembre 2026 (sera)
+- Share Samba `public` (`/home/of/public`), senza credenziali; servizi `smbd` e `nmbd`; `/home/of` ha permessi 711.
+- Pacchetti aggiunti: `samba`, `python3-pygame`, `python3-pil`.
+- `/usr/local/sbin/joggler-wifi`: helper per il cambio rete; nomi delle reti in `/etc/of-wifi-failover.conf`.
+- mDNS in sola risoluzione per i nomi `.local`.
+- Colori del terminale in `~/.config/joggler-term`.
+
 ## Vincoli per chi modifica
+- Un'installazione apt corposa può esaurire la memoria: installare pochi pacchetti alla volta.
 - CPU lenta e poca RAM: evitare browser moderni, Electron e decodifiche pesanti; `mpv` usa `--vo=x11 --hwdec=no`.
 - Architettura i686.
 - Dopo modifiche a interfaccia o `.xinitrc`: `sudo systemctl restart kiosk`.

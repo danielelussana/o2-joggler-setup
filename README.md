@@ -4,7 +4,7 @@
 
 ## English
 
-Customisations for an O2 Joggler running OpenFrame (Debian 13): touch kiosk interface, clock desktop, screen power saving, on-screen keyboard, video stream viewer and Wi-Fi failover. The interface texts, code comments and the full inventory ([APPLICAZIONI.md](APPLICAZIONI.md)) are in Italian.
+Customisations for an O2 Joggler running OpenFrame (Debian 13): touch kiosk interface, clock desktop, screen power saving, on-screen keyboard, video stream viewer, photo frame, public file share, on-screen settings (Wi-Fi, browser home page, stream address, user password, terminal colours) and Wi-Fi failover. The interface texts, code comments and the full inventory ([APPLICAZIONI.md](APPLICAZIONI.md)) are in Italian.
 
 ### Install
 Start from a fresh OpenFrame installation, connected to the network, logged in as user `of`:
@@ -26,6 +26,10 @@ The installer has only been syntax-checked, not yet run on a fresh system.
 5. **Screen:** adjust `~/joggler.conf`.
 6. **Wallpaper (optional):** copy an 800x480 PNG to `~/.local/share/wallpapers/wallpaper.png`.
 
+### Public share and photo frame
+Images copied to the `public` share (`\\DEVICE\public`) are shown by the *Photoframe* button; tap to close. Timing is set in `~/joggler.conf`.
+**Warning:** the share needs no password: anyone on the local network can read, upload and delete files. Never expose it to untrusted networks. Some Windows editions block guest access.
+
 ### Layout
 - `home/`: files copied to the home directory of `of`
 - `system/`: systemd units and system scripts
@@ -38,7 +42,7 @@ Not included: passwords, network addresses of the author, SSH keys, browser data
 
 ## Italiano
 
-Personalizzazioni di un O2 Joggler con OpenFrame (Debian 13): interfaccia kiosk touch, desktop con orologio, risparmio schermo, tastiera a schermo, visualizzazione di un flusso video e failover Wi-Fi. L'inventario completo è in [APPLICAZIONI.md](APPLICAZIONI.md).
+Personalizzazioni di un O2 Joggler con OpenFrame (Debian 13): interfaccia kiosk touch, desktop con orologio, risparmio schermo, tastiera a schermo, visualizzazione di un flusso video, cornice digitale, cartella condivisa pubblica, impostazioni a schermo (Wi-Fi, pagina iniziale del browser, indirizzo dello stream, password utente, colori del terminale) e failover Wi-Fi. L'inventario completo è in [APPLICAZIONI.md](APPLICAZIONI.md).
 
 ### Installazione
 Partendo da OpenFrame appena installato, connesso in rete, come utente `of`:
@@ -59,6 +63,10 @@ Dell'installer è stata controllata solo la sintassi: non è ancora stato esegui
 4. **Touch:** premere il pulsante *Calibra*.
 5. **Schermo:** regolare `~/joggler.conf`.
 6. **Sfondo (facoltativo):** copiare un PNG 800x480 in `~/.local/share/wallpapers/wallpaper.png`.
+
+### Cartella pubblica e cornice digitale
+Le immagini copiate nella share `public` (`\\DISPOSITIVO\public`) vengono mostrate dal pulsante *Photoframe*; un tocco chiude. I tempi si regolano in `~/joggler.conf`.
+**Attenzione:** la share è senza password: chiunque nella rete locale può leggere, caricare e cancellare file. Non esporla a reti non fidate. Alcune edizioni di Windows bloccano l'accesso come ospite.
 
 ### Struttura
 - `home/`: file copiati nella home di `of`

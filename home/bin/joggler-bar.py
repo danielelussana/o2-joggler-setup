@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # Barra touch in alto (finestra dock: matchbox la riserva e ridimensiona le app sotto).
-import configparser, ctypes, os, re, signal, subprocess, time, tkinter as tk
+import configparser, ctypes, json, os, pwd, re, signal, subprocess, time, tkinter as tk
 
 H = os.path.expanduser("~")
 WALLPAPER = H + "/.local/share/wallpapers/wallpaper.png"
@@ -83,8 +83,32 @@ APPS = {  # chiave: (etichetta, processo, comando)
     "browser":   ("Browser", "netsurf-gtk", "netsurf-gtk"),
     "terminale": ("Terminale", "xterm", "xterm -fa DejaVuSansMono -fs 14"),
     "tastiera":  ("Tastiera", "matchbox-keyboa", "matchbox-keyboard"),
+    "photoframe": ("Photoframe", "photoframe.py", H + "/bin/photoframe.py"),
 }
-WMCLASS = {"stream": "mpv", "browser": "netsurf", "terminale": "xterm", "tastiera": "keyboard"}
+WMCLASS = {"stream": "mpv", "browser": "netsurf", "terminale": "xterm", "tastiera": "keyboard",
+           "photoframe": "photoframe"}
+
+TERM_FILE = H + "/.config/joggler-term"
+TERM_COLORS = (  # nome, sfondo, testo
+    ("Chiaro", "#ffffff", "#000000"),
+    ("Scuro", "#000000", "#e6e6e6"),
+    ("Verde", "#000000", "#33ff66"),
+    ("Ambra", "#000000", "#ffb000"),
+    ("Blu", "#06285c", "#ffffff"),
+    ("Solarized", "#002b36", "#93a1a1"),
+)
+
+
+def terminal_command():
+    try:
+        with open(TERM_FILE, encoding="utf-8") as f:
+            chosen = f.read().strip()
+    except OSError:
+        chosen = ""
+    for name, bg, fg in TERM_COLORS:
+        if name == chosen:
+            return APPS["terminale"][2] + " -bg '%s' -fg '%s' -cr '%s'" % (bg, fg, fg)
+    return APPS["terminale"][2]
 
 root = tk.Tk()
 root.attributes("-type", "dock")
@@ -182,6 +206,7 @@ def close_sys():
     global syswin
     if syswin is None:
         return False
+    hide_keyboard()
     syswin.destroy()
     syswin = None
     return True
@@ -212,7 +237,7 @@ def press(key):
     else:
         forget(key)
         stream_off()
-        run(cmd)
+        run(terminal_command() if key == "terminale" else cmd)
     root.after(700, refresh_once)
 
 
@@ -274,12 +299,286 @@ def clear(win):
 
 
 def system_menu():
+    hide_keyboard()
     clear(syswin)
-    for b in (big_button(syswin, "Applicazioni", task_manager),
-              big_button(syswin, "Spegni schermo", lambda: (close_sys(), screen_off())),
-              confirm_button(syswin, "Riavvia", lambda: run("sudo -n reboot")),
-              confirm_button(syswin, "Spegni", lambda: run("sudo -n poweroff"))):
-        b.pack(fill="both", expand=True, padx=60, pady=7)
+    # griglia a due colonne: tasti larghi; Riavvia e Spegni in fondo, lontani dagli altri
+    cells = (
+        (big_button(syswin, "Applicazioni", task_manager), 0, 0, 1),
+        (big_button(syswin, "Spegni schermo", lambda: (close_sys(), screen_off())), 0, 1, 1),
+        (big_button(syswin, "Pagina iniziale\ndel browser", edit_homepage, BG_RUN), 1, 0, 1),
+        (big_button(syswin, "Indirizzo\ndello stream", edit_stream, BG_RUN), 1, 1, 1),
+        (big_button(syswin, "Rete Wi-Fi", wifi_menu, BG_RUN), 2, 0, 1),
+        (big_button(syswin, "Calibra touch", calibra), 2, 1, 1),
+        (big_button(syswin, "Password utente", change_password, BG_RUN), 3, 0, 1),
+        (big_button(syswin, "Colori terminale", terminal_colors, BG_RUN), 3, 1, 1),
+        (confirm_button(syswin, "Riavvia", lambda: run("sudo -n reboot")), 4, 0, 1),
+        (confirm_button(syswin, "Spegni", lambda: run("sudo -n poweroff")), 4, 1, 1),
+    )
+    for b, row, col, span in cells:
+        b.config(wraplength=380 * span)
+        b.config(pady=0)
+        b.grid(row=row, column=col, columnspan=span, sticky="nsew", padx=8,
+               pady=(18, 4) if row == 4 else 3)
+    for c in (0, 1):
+        syswin.columnconfigure(c, weight=1, uniform="s")
+    for r in range(5):
+        syswin.rowconfigure(r, weight=1, uniform="" if r == 4 else "r")
+
+
+# ---------------- impostazioni: password e terminale ----------------
+
+def change_password():
+    def first(new):
+        if len(new) < 6:
+            return "Almeno 6 caratteri"
+        def second(again):
+            if again != new:
+                return "Le due password non coincidono"
+            r = subprocess.run(["sudo", "-n", "chpasswd"], text=True, capture_output=True,
+                               input="%s:%s\n" % (pwd.getpwuid(os.getuid()).pw_name, new))
+            message_page("Password cambiata" if r.returncode == 0 else "Cambio password non riuscito",
+                         system_menu)
+        text_page("Ripeti la nuova password", "", second, system_menu, secret=True)
+    text_page("Nuova password di " + pwd.getpwuid(os.getuid()).pw_name, "", first, system_menu,
+              secret=True)
+
+
+def terminal_colors():
+    page = new_page()
+    grid = tk.Frame(page, bg="black")
+    grid.pack(fill="both", expand=True, padx=4, pady=4)
+    def choose(name):
+        save_file(TERM_FILE, name + "\n")
+        if pids("xterm"):                        # i colori valgono dal prossimo avvio
+            message_page("Colori salvati: chiudi e riapri il terminale", system_menu)
+        else:
+            close_sys()
+            press("terminale")
+    for i, (name, bg, fg) in enumerate(TERM_COLORS):
+        b = big_button(grid, name, lambda n=name: choose(n), bg)
+        b.config(fg=fg, activebackground=bg, activeforeground=fg, highlightthickness=2,
+                 highlightbackground="#888")
+        b.grid(row=i // 2, column=i % 2, sticky="nsew", padx=6, pady=6)
+    for c in (0, 1):
+        grid.columnconfigure(c, weight=1, uniform="t")
+    for r in range(3):
+        grid.rowconfigure(r, weight=1, uniform="t")
+    big_button(page, "Indietro", system_menu).pack(fill="x", padx=10, pady=6, ipady=12)
+
+
+# ---------------- impostazioni: indirizzi e Wi-Fi ----------------
+
+HOMEPAGE_FILE = H + "/.config/netsurf/Choices"
+STREAM_FILE = H + "/.config/joggler-stream.url"
+WIFI_HELPER = ["sudo", "-n", "/usr/local/sbin/joggler-wifi"]
+keyboard_shown = False
+
+
+def show_keyboard():
+    global keyboard_shown
+    keyboard_shown = True
+    if not pids("matchbox-keyboa"):
+        run("matchbox-keyboard")
+
+
+def hide_keyboard():
+    global keyboard_shown
+    if keyboard_shown:
+        keyboard_shown = False
+        run("pkill -x matchbox-keyboa")
+
+
+def new_page():
+    """Svuota la finestra Sistema e azzera la griglia del menu."""
+    hide_keyboard()
+    clear(syswin)
+    for c in range(2):
+        syswin.columnconfigure(c, weight=0, uniform="")
+    for r in range(6):
+        syswin.rowconfigure(r, weight=0, uniform="")
+    page = tk.Frame(syswin, bg="black")
+    page.grid(row=0, column=0, sticky="nsew")
+    syswin.columnconfigure(0, weight=1)
+    syswin.rowconfigure(0, weight=1)
+    return page
+
+
+def text_page(title, value, on_save, back, secret=False):
+    """Campo di testo in alto (sotto resta posto per la tastiera)."""
+    page = new_page()
+    msg = tk.Label(page, text=title, font=("DejaVu Sans", 15), bg="black", fg="white")
+    msg.pack(fill="x", pady=(4, 2))
+    entry = tk.Entry(page, font=("DejaVu Sans", 18), show="*" if secret else "")
+    entry.insert(0, value)
+    entry.pack(fill="x", padx=8, ipady=6)
+    row = tk.Frame(page, bg="black")
+    row.pack(fill="x", padx=8, pady=6)
+    def save():
+        error = on_save(entry.get())
+        if error:
+            msg.config(text=error, fg="#f66")
+    keys = [("Annulla", back, BG), ("Cancella", lambda: entry.delete(0, "end"), BG)]
+    if secret:
+        keys.append(("Mostra", lambda: entry.config(show="" if entry.cget("show") else "*"), BG))
+    keys.append(("Salva", save, BG_RUN))
+    for i, (label, fn, bg) in enumerate(keys):
+        b = big_button(row, label, fn, bg)
+        b.config(font=("DejaVu Sans", 16, "bold"))
+        row.columnconfigure(i, weight=1, uniform="k")
+        b.grid(row=0, column=i, sticky="nsew", padx=3, ipady=8)
+    entry.bind("<Return>", lambda e: save())
+    show_keyboard()
+    def focus():
+        if entry.winfo_exists():
+            entry.focus_force()
+            entry.icursor("end")
+    entry.after(900, focus)
+
+
+def message_page(text, back=None):
+    page = new_page()
+    tk.Label(page, text=text, font=BIG, bg="black", fg="white", wraplength=740).pack(expand=True)
+    if back:
+        big_button(page, "Indietro", back).pack(fill="x", padx=60, pady=12, ipady=18)
+
+
+def valid_url(text):
+    return re.fullmatch(r"https?://[^\s/]+\S*", text) is not None
+
+
+def save_file(path, content):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        f.write(content)
+    os.replace(path + ".new", path)
+
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def edit_stream():
+    def save(text):
+        text = text.strip()
+        if not valid_url(text):
+            return "L'indirizzo deve iniziare con http:// o https://"
+        save_file(STREAM_FILE, text + "\n")
+        run("pkill -x mpv")                      # .xinitrc rilegge l'indirizzo
+        system_menu()
+    text_page("Indirizzo dello stream", "".join(read_lines(STREAM_FILE)[:1]) or "http://",
+              save, system_menu)
+
+
+def edit_homepage():
+    current = next((l.split(":", 1)[1] for l in read_lines(HOMEPAGE_FILE)
+                    if l.startswith("homepage_url:")), "http://")
+    def save(text):
+        text = text.strip()
+        if not valid_url(text):
+            return "L'indirizzo deve iniziare con http:// o https://"
+        def write():
+            lines = [l for l in read_lines(HOMEPAGE_FILE) if not l.startswith("homepage_url:")]
+            save_file(HOMEPAGE_FILE, "\n".join(["homepage_url:" + text] + lines) + "\n")
+        if pids("netsurf-gtk"):                  # chiuso prima, per non farsi sovrascrivere
+            close_app("browser")
+            root.after(1500, write)
+        else:
+            write()
+        system_menu()
+    text_page("Prima pagina del browser", current, save, system_menu)
+
+
+def wifi_call(action, request, done):
+    """Esegue l'helper senza bloccare l'interfaccia. La password passa solo da stdin."""
+    p = subprocess.Popen(WIFI_HELPER + [action], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, text=True, start_new_session=True)
+    if request is not None:
+        p.stdin.write(json.dumps(request))
+    p.stdin.close()
+    win = syswin
+    def wait():
+        if p.poll() is None:
+            root.after(500, wait)
+            return
+        try:
+            result = json.loads(p.stdout.read())
+        except ValueError:
+            result = None
+        if syswin is win and win is not None:    # ignorato se la finestra e' stata chiusa
+            done(result)
+    wait()
+
+
+def wifi_menu():
+    message_page("Lettura delle reti...", system_menu)
+    def done(names):
+        if names is None:
+            message_page("Impossibile leggere la configurazione Wi-Fi", system_menu)
+            return
+        page = new_page()
+        for slot, label in (("primary", "Rete principale"), ("fallback", "Rete di riserva")):
+            big_button(page, "%s\n%s" % (label, names[slot]), lambda slot=slot: wifi_scan(slot),
+                       BG_RUN).pack(fill="both", expand=True, padx=30, pady=10)
+        big_button(page, "Indietro", system_menu).pack(fill="x", padx=30, pady=10, ipady=14)
+    wifi_call("status", None, done)
+
+
+def wifi_scan(slot):
+    message_page("Ricerca delle reti...", wifi_menu)
+    wifi_call("scan", None, lambda nets: wifi_list(slot, nets or [], 0))
+
+
+def wifi_list(slot, nets, number):
+    page = new_page()
+    per = 6
+    number = number if number * per < len(nets) else 0
+    grid = tk.Frame(page, bg="black")
+    grid.pack(fill="both", expand=True, padx=4, pady=4)
+    for c in (0, 1):
+        grid.columnconfigure(c, weight=1, uniform="w")
+    for r in range(3):
+        grid.rowconfigure(r, weight=1, uniform="w")
+    for i, net in enumerate(nets[number * per:(number + 1) * per]):
+        b = big_button(grid, "%s\n%d dBm" % (net["ssid"][:22], net["signal"]),
+                       lambda s=net["ssid"]: wifi_password(slot, s))
+        b.config(font=("DejaVu Sans", 15, "bold"))
+        b.grid(row=i // 2, column=i % 2, sticky="nsew", padx=4, pady=4)
+    if not nets:
+        tk.Label(grid, text="Nessuna rete trovata", font=BIG, bg="black", fg="white").grid(
+            row=1, column=0, columnspan=2)
+    nav = tk.Frame(page, bg="black")
+    nav.pack(fill="x", padx=4, pady=6)
+    keys = [("Indietro", wifi_menu), ("Cerca", lambda: wifi_scan(slot)),
+            ("Altro nome", lambda: wifi_name(slot))]
+    if len(nets) > per:
+        keys.append(("Altre", lambda: wifi_list(slot, nets, number + 1)))
+    for i, (label, fn) in enumerate(keys):
+        b = big_button(nav, label, fn)
+        b.config(font=("DejaVu Sans", 16, "bold"))
+        nav.columnconfigure(i, weight=1, uniform="n")
+        b.grid(row=0, column=i, sticky="nsew", padx=3, ipady=14)
+
+
+def wifi_name(slot):
+    def save(text):
+        if not text:
+            return "Scrivi il nome della rete"
+        wifi_password(slot, text)
+    text_page("Nome della rete Wi-Fi", "", save, wifi_menu)
+
+
+def wifi_password(slot, ssid):
+    def save(password):
+        if password and len(password) < 8:
+            return "Almeno 8 caratteri (vuota = rete aperta)"
+        message_page("Collegamento a %s...\nPuo' richiedere circa un minuto." % ssid)
+        wifi_call("apply", {"slot": slot, "ssid": ssid, "password": password},
+                  lambda r: message_page(r["message"] if r else "Errore nel cambio rete", system_menu))
+    text_page("Password di %s" % ssid, "", save, wifi_menu, secret=True)
 
 
 def ram(plist):
@@ -336,14 +635,12 @@ def terminate(plist, key=None):
 
 
 def task_manager(page=0):
-    clear(syswin)
+    box = new_page()
     apps = running_apps()
     per = 4
     page = page if page * per < len(apps) else 0
-    for r in range(per + 1):
-        syswin.rowconfigure(r, weight=1)
     for i, (name, plist, closer) in enumerate(apps[page * per:(page + 1) * per]):
-        row = tk.Frame(syswin, bg="#222")
+        row = tk.Frame(box, bg="#222")
         row.pack(fill="x", padx=8, pady=4)
         tk.Label(row, text="%s\n%d MB" % (name, ram(plist)), font=("DejaVu Sans", 15),
                  bg="#222", fg="white", justify="left", anchor="w").pack(side="left", padx=16)
@@ -354,8 +651,8 @@ def task_manager(page=0):
         b.config(width=10, command=lambda b=b, do=do: (b.config(text="...", state="disabled"), do()))
         b.pack(side="right", ipady=14)
     if not apps:
-        tk.Label(syswin, text="Nessuna applicazione aperta", font=BIG, bg="black", fg="white").pack(expand=True)
-    nav = tk.Frame(syswin, bg="black")
+        tk.Label(box, text="Nessuna applicazione aperta", font=BIG, bg="black", fg="white").pack(expand=True)
+    nav = tk.Frame(box, bg="black")
     nav.pack(side="bottom", fill="x", padx=8, pady=6)
     big_button(nav, "Indietro", system_menu).pack(side="left", fill="x", expand=True, ipady=8)
     big_button(nav, "Aggiorna", lambda: task_manager(page)).pack(side="left", fill="x", expand=True, ipady=8, padx=(8, 0))
@@ -483,7 +780,8 @@ def stream_playing():
     global stream_checked, stream_visible
     if time.monotonic() - stream_checked > 10:
         stream_checked = time.monotonic()
-        stream_visible = bool(stream_enabled() and pids("mpv") and "mpv" in front())
+        stream_visible = bool((stream_enabled() and pids("mpv") and "mpv" in front())
+                              or pids("photoframe.py"))
     return stream_visible
 
 
@@ -558,7 +856,8 @@ def refresh():
 
 
 items = [(k, APPS[k][0], lambda k=k: press(k)) for k in ("stream", "browser", "terminale", "tastiera")]
-items += [(None, "Calibra", calibra), (None, "Desktop", desktop), (None, "Sistema", system)]
+items += [("photoframe", "Photoframe", lambda: press("photoframe")), (None, "Desktop", desktop),
+          (None, "Sistema", system)]
 for i, (key, label, fn) in enumerate(items):
     root.columnconfigure(i, weight=1, uniform="b")
     b = tk.Button(root, text=label, font=FONT, bg=BG, fg="white", activebackground=BG_ACT,
