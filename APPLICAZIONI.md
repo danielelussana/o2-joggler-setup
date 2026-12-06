@@ -31,7 +31,7 @@ Gli indirizzi sono assegnati via DHCP.
 | Pulsante | Programma | Versione |
 |---|---|---|
 | Stream | `mpv`, flusso MJPEG via HTTP (URL in `~/.config/joggler-stream.url`) | 0.40.0 |
-| Browser | `netsurf-gtk`, home e ricerca DuckDuckGo Lite | 3.11 |
+| Browser | `~/bin/joggler-browser` (Python, GTK3 + WebKitGTK): barra con indietro, avanti, ricarica, home e indirizzo (tastiera a schermo al tocco); pagina iniziale da `~/.config/netsurf/Choices`. `netsurf-gtk` resta installato | |
 | Terminale | `xterm -fa DejaVuSansMono -fs 14` | 398 |
 | Tastiera | `matchbox-keyboard`, layout in `~/.matchbox/keyboard.xml` | 0.2 |
 | Photoframe | `~/bin/photoframe.py` (pygame + Pillow): immagini di `~/public` a rotazione con dissolvenza, un tocco chiude | |

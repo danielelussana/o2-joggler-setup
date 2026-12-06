@@ -4,7 +4,7 @@
 
 ## English
 
-Customisations for an O2 Joggler running OpenFrame (Debian 13): touch kiosk interface, clock desktop, screen power saving, on-screen keyboard, video stream viewer, photo frame, public file share, on-screen settings (Wi-Fi, browser home page, stream address, user password, terminal colours) and Wi-Fi failover. The interface texts, code comments and the full inventory ([APPLICAZIONI.md](APPLICAZIONI.md)) are in Italian.
+Customisations for an O2 Joggler running OpenFrame (Debian 13): touch kiosk interface, web browser with address bar, clock desktop, screen power saving, on-screen keyboard, video stream viewer, photo frame, public file share, on-screen settings (Wi-Fi, browser home page, stream address, user password, terminal colours) and Wi-Fi failover. The interface texts, code comments and the full inventory ([APPLICAZIONI.md](APPLICAZIONI.md)) are in Italian.
 
 ### Install
 Start from a fresh OpenFrame installation, connected to the network, logged in as user `of`:
@@ -42,7 +42,7 @@ Not included: passwords, network addresses of the author, SSH keys, browser data
 
 ## Italiano
 
-Personalizzazioni di un O2 Joggler con OpenFrame (Debian 13): interfaccia kiosk touch, desktop con orologio, risparmio schermo, tastiera a schermo, visualizzazione di un flusso video, cornice digitale, cartella condivisa pubblica, impostazioni a schermo (Wi-Fi, pagina iniziale del browser, indirizzo dello stream, password utente, colori del terminale) e failover Wi-Fi. L'inventario completo è in [APPLICAZIONI.md](APPLICAZIONI.md).
+Personalizzazioni di un O2 Joggler con OpenFrame (Debian 13): interfaccia kiosk touch, browser con barra degli indirizzi, desktop con orologio, risparmio schermo, tastiera a schermo, visualizzazione di un flusso video, cornice digitale, cartella condivisa pubblica, impostazioni a schermo (Wi-Fi, pagina iniziale del browser, indirizzo dello stream, password utente, colori del terminale) e failover Wi-Fi. L'inventario completo è in [APPLICAZIONI.md](APPLICAZIONI.md).
 
 ### Installazione
 Partendo da OpenFrame appena installato, connesso in rete, come utente `of`:

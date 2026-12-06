@@ -1,0 +1,132 @@
+#!/usr/bin/python3
+"""Browser del pulsante "Browser": WebKitGTK con barra indirizzo, indietro, avanti, ricarica, home.
+Pagina iniziale: stessa impostazione di prima (~/.config/netsurf/Choices, riga homepage_url)."""
+import os
+import re
+import subprocess
+import urllib.parse
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gtk, WebKit2, GLib
+
+H = os.path.expanduser("~")
+DEFAULT_HOME = "https://lite.duckduckgo.com/lite/"
+SEARCH = "https://lite.duckduckgo.com/lite/?q="
+
+
+def homepage():
+    try:
+        for line in open(H + "/.config/netsurf/Choices", encoding="utf-8"):
+            if line.startswith("homepage_url:"):
+                return line.split(":", 1)[1].strip() or DEFAULT_HOME
+    except OSError:
+        pass
+    return DEFAULT_HOME
+
+
+def to_url(text):
+    text = text.strip()
+    if re.match(r"^[a-z][a-z0-9+.-]*://", text, re.I):
+        return text
+    if " " not in text and ("." in text or text.startswith("localhost") or ":" in text):
+        return "http://" + text if re.match(r"^[\d.]+(:\d+)?(/.*)?$", text) or text.startswith("localhost") \
+            else "https://" + text
+    return SEARCH + urllib.parse.quote_plus(text)
+
+
+CSS = b"""
+button { font-size: 12px; min-width: 38px; min-height: 29px; padding: 0 5px; }
+entry { font-size: 12px; min-height: 29px; }
+"""
+
+
+class Browser(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        self.set_wmclass("joggler-browser", "Joggler-browser")
+        self.set_title("Browser")
+        self.set_default_size(800, 424)
+        self.kbd = None
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), prov,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.view = WebKit2.WebView()
+        self.view.connect("notify::uri", self.on_uri)
+        self.view.connect("notify::estimated-load-progress", self.on_progress)
+        self.view.connect("load-changed", self.on_load)
+
+        self.back = Gtk.Button(label="◀")
+        self.fwd = Gtk.Button(label="▶")
+        self.reload = Gtk.Button(label="⟳")
+        self.home = Gtk.Button(label="⌂")
+        self.back.connect("clicked", lambda *_: self.view.go_back())
+        self.fwd.connect("clicked", lambda *_: self.view.go_forward())
+        self.reload.connect("clicked", self.on_reload)
+        self.home.connect("clicked", lambda *_: self.view.load_uri(homepage()))
+        self.entry = Gtk.Entry()
+        self.entry.set_hexpand(True)
+        self.entry.connect("activate", self.on_go)
+        self.entry.connect("focus-in-event", self.on_focus_in)
+
+        bar = Gtk.Box(spacing=4)
+        for w in (self.back, self.fwd, self.reload, self.home):
+            bar.pack_start(w, False, False, 0)
+        bar.pack_start(self.entry, True, True, 0)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.pack_start(bar, False, False, 2)
+        box.pack_start(self.view, True, True, 0)
+        self.add(box)
+        self.connect("destroy", lambda *_: (self.hide_keyboard(), Gtk.main_quit()))
+        self.update_buttons()
+
+    def on_go(self, *_):
+        self.hide_keyboard()
+        self.view.load_uri(to_url(self.entry.get_text()))
+        self.view.grab_focus()
+
+    def on_reload(self, *_):
+        if self.view.get_estimated_load_progress() < 1.0 and self.view.is_loading():
+            self.view.stop_loading()
+        else:
+            self.view.reload()
+
+    def on_uri(self, *_):
+        uri = self.view.get_uri()
+        if uri and not self.entry.has_focus():
+            self.entry.set_text(uri)
+        self.update_buttons()
+
+    def on_progress(self, *_):
+        p = self.view.get_estimated_load_progress()
+        self.entry.set_progress_fraction(p if p < 1.0 else 0.0)
+
+    def on_load(self, *_):
+        self.reload.set_label("✕" if self.view.is_loading() else "⟳")
+        self.update_buttons()
+
+    def update_buttons(self):
+        self.back.set_sensitive(self.view.can_go_back())
+        self.fwd.set_sensitive(self.view.can_go_forward())
+
+    def on_focus_in(self, *_):
+        GLib.idle_add(self.entry.select_region, 0, -1)
+        if self.kbd is not None and self.kbd.poll() is not None:
+            self.kbd = None                      # terminata: raccolta
+        if self.kbd is None and subprocess.run(["pgrep", "-x", "matchbox-keyboa"],
+                                               capture_output=True).returncode != 0:
+            self.kbd = subprocess.Popen(["matchbox-keyboard"], start_new_session=True)
+
+    def hide_keyboard(self):
+        if self.kbd is not None:
+            self.kbd.terminate()
+            self.kbd.wait()
+            self.kbd = None
+
+
+win = Browser()
+win.show_all()
+win.view.load_uri(homepage())
+Gtk.main()

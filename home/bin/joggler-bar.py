@@ -76,16 +76,17 @@ def load_config():
         globals()[name] = value
 STREAM_OFF = "/tmp/joggler-stream.off"   # se esiste, .xinitrc non avvia lo stream
 BG, BG_RUN, BG_ACT, BG_WARN = "#333", "#1f5f8b", "#666", "#a33"
+BG_FRONT = "#4d4d4d"   # applicazione in primo piano
 FONT, BIG = ("DejaVu Sans", 12), ("DejaVu Sans", 20, "bold")
 
 APPS = {  # chiave: (etichetta, processo, comando)
     "stream":    ("Stream", "mpv", None),
-    "browser":   ("Browser", "netsurf-gtk", "netsurf-gtk"),
+    "browser":   ("Browser", "joggler-browser", H + "/bin/joggler-browser"),
     "terminale": ("Terminale", "xterm", "xterm -fa DejaVuSansMono -fs 14"),
     "tastiera":  ("Tastiera", "matchbox-keyboa", "matchbox-keyboard"),
     "photoframe": ("Photoframe", "photoframe.py", H + "/bin/photoframe.py"),
 }
-WMCLASS = {"stream": "mpv", "browser": "netsurf", "terminale": "xterm", "tastiera": "keyboard",
+WMCLASS = {"stream": "mpv", "browser": "joggler-browser", "terminale": "xterm", "tastiera": "keyboard",
            "photoframe": "photoframe"}
 
 TERM_FILE = H + "/.config/joggler-term"
@@ -483,7 +484,7 @@ def edit_homepage():
         def write():
             lines = [l for l in read_lines(HOMEPAGE_FILE) if not l.startswith("homepage_url:")]
             save_file(HOMEPAGE_FILE, "\n".join(["homepage_url:" + text] + lines) + "\n")
-        if pids("netsurf-gtk"):                  # chiuso prima, per non farsi sovrascrivere
+        if pids("joggler-browser"):                # chiuso prima, per non farsi sovrascrivere
             close_app("browser")
             root.after(1500, write)
         else:
@@ -845,9 +846,11 @@ def power_tick():
 # ---------------- barra ----------------
 
 def refresh_once():
+    top = front()
     for key, b in buttons.items():
         on = stream_enabled() if key == "stream" else bool(pids(APPS[key][1]))
-        b.config(bg=BG_RUN if on else BG)
+        in_front = on and bool(top) and WMCLASS[key] in top
+        b.config(bg=BG_FRONT if in_front else BG_RUN if on else BG)
 
 
 def refresh():

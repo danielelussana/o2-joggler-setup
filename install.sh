@@ -13,7 +13,8 @@ sudo apt-get update
 for pkg in \
     xinit xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev x11-utils x11-xserver-utils \
     matchbox-window-manager matchbox-keyboard python3-tk libxss1 xdotool xwallpaper xterm \
-    netsurf-gtk mpv curl samba python3-pygame python3-pil xinput xinput-calibrator fonts-dejavu-core mpg123 alsa-utils htop; do
+    netsurf-gtk python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 mpv curl samba python3-pygame python3-pil \
+    xinput xinput-calibrator fonts-dejavu-core mpg123 alsa-utils htop; do
     sudo apt-get install -y --no-install-recommends "$pkg"
 done
 
@@ -30,7 +31,7 @@ backup="$HOME/joggler-backup-$(date +%Y%m%d-%H%M%S)"
     mkdir -p "$HOME/$(dirname "$f")"
     cp "$SRC/home/$f" "$HOME/$f"
 done
-chmod +x "$HOME/bin/joggler-bar.py" "$HOME/bin/calibra" "$HOME/bin/photoframe.py"
+chmod +x "$HOME/bin/joggler-bar.py" "$HOME/bin/calibra" "$HOME/bin/photoframe.py" "$HOME/bin/joggler-browser"
 mkdir -p "$HOME/public"
 
 mkdir -p "$HOME/.config/netsurf"
