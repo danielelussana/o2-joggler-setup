@@ -1,0 +1,10 @@
+#!/bin/sh
+# Sostituisce of-netplan di OpenFrame (drop-in of-netplan.service.d/10-joggler.conf).
+# of-netplan a ogni avvio copia /boot/network.yaml in /etc/netplan e poi lo riscrive in /boot:
+# le chiavi Wi-Fi finirebbero sulla partizione FAT, leggibile da chiunque abbia la chiavetta.
+# Qui la configurazione resta solo in /etc/netplan/network.yaml (root, 600), gia' completa
+# dell'indirizzo MAC di eth0 scritto da of-netplan al primo avvio.
+/usr/sbin/netplan apply
+# of-identifier aspetta questo file (formato di of-netplan: mac wlan0/mac eth0/nome)
+mac() { cat "/sys/class/net/$1/address" 2>/dev/null || echo 00:00:00:00:00:00; }
+echo "$(mac wlan0)/$(mac eth0)/$(hostname)" > /tmp/openframe.net

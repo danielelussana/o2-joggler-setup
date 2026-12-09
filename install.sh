@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Applica le personalizzazioni a un O2 Joggler con OpenFrame (Debian 13).
 # Da eseguire sul Joggler come utente "of" (con sudo):  ./install.sh
-# Non tocca la rete: vedi network.yaml.example.
+# Non cambia le reti: vedi network.yaml.example. Toglie pero' le password Wi-Fi da /boot (vedi README).
 set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [[ $EUID -ne 0 ]] || { echo "eseguire come utente normale, non root" >&2; exit 1; }
@@ -14,7 +14,8 @@ for pkg in \
     xinit xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev x11-utils x11-xserver-utils \
     matchbox-window-manager matchbox-keyboard python3-tk libxss1 xdotool xwallpaper xterm \
     netsurf-gtk python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 mpv curl samba python3-pygame python3-pil \
-    xinput xinput-calibrator fonts-dejavu-core mpg123 alsa-utils htop; do
+    xinput xinput-calibrator fonts-dejavu-core mpg123 alsa-utils htop \
+    gir1.2-vte-2.91 pcmanfm elementary-xfce-icon-theme; do
     sudo apt-get install -y --no-install-recommends "$pkg"
 done
 
@@ -31,8 +32,17 @@ backup="$HOME/joggler-backup-$(date +%Y%m%d-%H%M%S)"
     mkdir -p "$HOME/$(dirname "$f")"
     cp "$SRC/home/$f" "$HOME/$f"
 done
-chmod +x "$HOME/bin/joggler-bar.py" "$HOME/bin/calibra" "$HOME/bin/photoframe.py" "$HOME/bin/joggler-browser"
-mkdir -p "$HOME/public"
+chmod +x "$HOME/bin/joggler-bar.py" "$HOME/bin/calibra" "$HOME/bin/photoframe.py" "$HOME/bin/joggler-browser" \
+    "$HOME/bin/joggler-term"
+mkdir -p "$HOME/public/wallpaper"
+# foto di esempio per il photoframe, solo se la cartella non ha ancora immagini
+if [[ -z "$(find "$HOME/public" -maxdepth 1 -type f -iname '*.jpg' -print -quit)" ]]; then
+    cp "$SRC"/examples/photoframe/*.jpg "$HOME/public/"
+fi
+# sfondo: l'originale resta fuori dalla share; quello in uso e' public/wallpaper/wallpaper.png
+wp="$HOME/.local/share/wallpapers"
+[[ -e "$HOME/public/wallpaper/wallpaper.png" ]] || cp "$wp/wallpaper-originale.png" "$HOME/public/wallpaper/wallpaper.png"
+ln -sfn "$HOME/public/wallpaper/wallpaper.png" "$wp/wallpaper.png"
 
 mkdir -p "$HOME/.config/netsurf"
 [[ -e "$HOME/.config/netsurf/Choices" ]] || cp "$SRC/examples/netsurf-Choices" "$HOME/.config/netsurf/Choices"
@@ -44,6 +54,9 @@ sudo install -D -m 644 "$SRC/system/etc/systemd/system/kiosk.service.d/10-stop.c
 sudo install -D -m 644 "$SRC/system/etc/systemd/system/of-wifi-failover.service" /etc/systemd/system/of-wifi-failover.service
 sudo install -D -m 755 "$SRC/system/usr/local/sbin/of-wifi-failover" /usr/local/sbin/of-wifi-failover
 sudo install -D -m 755 "$SRC/system/usr/local/sbin/joggler-wifi" /usr/local/sbin/joggler-wifi
+sudo install -D -m 755 "$SRC/system/usr/local/sbin/joggler-netplan" /usr/local/sbin/joggler-netplan
+sudo install -D -m 644 "$SRC/system/etc/systemd/system/of-netplan.service.d/10-joggler.conf" \
+    /etc/systemd/system/of-netplan.service.d/10-joggler.conf
 # mDNS: risoluzione dei nomi .local / resolve .local names
 sudo install -D -m 644 "$SRC/system/etc/systemd/resolved.conf.d/mdns.conf" /etc/systemd/resolved.conf.d/mdns.conf
 for i in eth0 wlan0; do
@@ -61,6 +74,14 @@ sudo systemctl restart smbd nmbd
 sudo timedatectl set-timezone Europe/Rome
 
 sudo systemctl daemon-reload
+# password Wi-Fi: in /etc/netplan solo come chiave derivata (PSK), e nessuna copia in /boot
+if sudo test -e /etc/netplan/network.yaml; then
+    sudo /usr/local/sbin/joggler-wifi protect
+    sudo netplan apply
+    [[ ! -e /boot/network.yaml ]] || sudo shred -u /boot/network.yaml
+else
+    echo "ATTENZIONE: /etc/netplan/network.yaml non c'e': /boot/network.yaml lasciato com'e'" >&2
+fi
 sudo systemctl enable kiosk.service of-wifi-failover.service
 sudo systemctl restart of-wifi-failover.service kiosk.service
 

@@ -7,6 +7,7 @@ os.environ.setdefault("SDL_VIDEO_X11_WMCLASS", "photoframe")
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 from PIL import Image, ImageOps
+from joggler_i18n import t
 
 H = os.path.expanduser("~")
 FOLDER = H + "/public"
@@ -17,21 +18,23 @@ Image.MAX_IMAGE_PIXELS = 40_000_000      # i file arrivano da una share senza pa
 
 def settings():
     ini = configparser.ConfigParser(inline_comment_prefixes=("#", ";"), interpolation=None)
-    seconds, fade = 10.0, 1.5
+    seconds, fade, shuffle = 10.0, 1.5, True
     try:
         ini.read(CONFIG, encoding="utf-8")
         seconds = max(2.0, ini.getfloat("photoframe", "secondi", fallback=seconds))
         fade = min(5.0, max(0.0, ini.getfloat("photoframe", "dissolvenza", fallback=fade)))
+        shuffle = ini.get("photoframe", "casuale", fallback="si").strip().lower() not in ("no", "0", "false")
     except (configparser.Error, ValueError, UnicodeError):
         pass
-    return seconds, fade
+    return seconds, fade, shuffle
 
 
 def images():
     """Solo file immagine; niente file nascosti ne' collegamenti simbolici."""
     found = []
     for base, dirs, files in os.walk(FOLDER):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        dirs[:] = [d for d in dirs if not d.startswith(".")
+                   and not (base == FOLDER and d == "wallpaper")]   # sfondo del desktop
         for name in files:
             path = os.path.join(base, name)
             if not name.startswith(".") and name.lower().endswith(EXTENSIONS) and not os.path.islink(path):
@@ -91,8 +94,8 @@ def notice(size):
     frame = pygame.Surface(size).convert()
     frame.fill((0, 0, 0))
     font = pygame.font.SysFont("dejavusans", 28)
-    for i, text in enumerate(("Nessuna immagine", "Copia le foto nella cartella condivisa \"public\"",
-                              "Tocca per chiudere")):
+    for i, text in enumerate((t("Nessuna immagine"), t("Copia le foto nella cartella condivisa \"public\""),
+                              t("Tocca per chiudere"))):
         line = font.render(text, True, (255, 255, 255))
         frame.blit(line, line.get_rect(center=(size[0] // 2, size[1] // 2 - 60 + i * 60)))
     return frame
@@ -107,13 +110,14 @@ def main():
     current = screen.copy()
     shown, queue = None, []
     while True:
-        seconds, fade = settings()
+        seconds, fade, shuffle = settings()
         available = images()                             # riletta a ogni giro: le foto nuove entrano da sole
         queue = [p for p in queue if p in available]
         if not queue:
-            queue = available[:]
-            random.shuffle(queue)
-            if len(queue) > 1 and queue[0] == shown:
+            queue = available[:]                       # gia' in ordine alfabetico
+            if shuffle:
+                random.shuffle(queue)
+            if shuffle and len(queue) > 1 and queue[0] == shown:
                 queue.append(queue.pop(0))
         frame = None
         while queue and frame is None:

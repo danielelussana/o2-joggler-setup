@@ -1,16 +1,20 @@
 #!/usr/bin/python3
 """Cambio rete Wi-Fi per la barra del Joggler (va eseguito con sudo).
 
-joggler-wifi status          reti attuali (JSON)
+joggler-wifi status          reti attuali e collegamento in corso (JSON)
 joggler-wifi scan            reti visibili (JSON)
 joggler-wifi apply  < JSON   {"slot": "primary"|"fallback", "ssid": ..., "password": ...}
+joggler-wifi protect         sostituisce le password in chiaro con la chiave derivata (PSK)
 Se la nuova rete non si collega, la configurazione precedente viene ripristinata.
+
+Le reti stanno solo in /etc/netplan/network.yaml (root, 600), non in /boot (FAT, leggibile da chiunque
+abbia la chiavetta): vedi joggler-netplan. Al posto della password si salva la PSK WPA2 a 64 cifre esadecimali,
+da cui la password non si ricava (ma con cui ci si collega: il file resta riservato).
 """
-import json, os, re, shlex, subprocess, sys, time
+import hashlib, json, os, re, shlex, subprocess, sys, time
 
 import yaml
 
-BOOT = "/boot/network.yaml"
 NETPLAN = "/etc/netplan/network.yaml"
 CONF = "/etc/of-wifi-failover.conf"
 WLAN = "wlan0"
@@ -42,8 +46,7 @@ def write(path, data, mode=0o600):
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    if not path.startswith("/boot/"):          # /boot e' FAT: niente permessi
-        os.chmod(path, mode)
+    os.chmod(path, mode)
 
 
 def current_names():
@@ -56,6 +59,40 @@ def current_names():
                 if key == name:
                     names[slot] = value
     return names
+
+
+def psk(ssid, password):
+    """Chiave WPA2 derivata dalla password, come wpa_passphrase; vuota per una rete aperta."""
+    if not password or re.fullmatch(r"[0-9a-fA-F]{64}", password):
+        return password
+    return hashlib.pbkdf2_hmac("sha1", password.encode(), ssid.encode(), 4096, 32).hex()
+
+
+def protect():
+    """Converte le password in chiaro gia' salvate; restituisce quante ne ha cambiate."""
+    data = yaml.safe_load(read(NETPLAN))
+    points = data["network"]["wifis"][WLAN]["access-points"]
+    changed = 0
+    for ssid, ap in points.items():
+        if isinstance(ap, dict) and ap.get("password") and psk(str(ssid), ap["password"]) != ap["password"]:
+            ap["password"] = psk(str(ssid), ap["password"])
+            changed += 1
+    if changed:
+        write(NETPLAN, yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode())
+    return changed
+
+
+def link():
+    """Rete collegata ora: nome, indirizzo, segnale (dBm) e velocita' (Mbit/s); ssid vuoto se scollegato."""
+    def pairs(text):
+        return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+    st, sig = pairs(wpa("status")), pairs(wpa("signal_poll"))
+    if st.get("wpa_state") != "COMPLETED":
+        return {"ssid": ""}
+    def num(v):
+        return int(v) if re.fullmatch(r"-?\d+", v or "") else 0
+    return {"ssid": unescape(st.get("ssid", "")), "ip": st.get("ip_address", ""),
+            "signal": num(sig.get("RSSI")), "speed": num(sig.get("LINKSPEED"))}
 
 
 def scan():
@@ -115,12 +152,12 @@ def apply(req):
     if ssid == names[other]:
         return False, "Rete gia' usata nell'altra posizione"
 
-    saved = {p: read(p) for p in (BOOT, NETPLAN, CONF)}
-    data = yaml.safe_load(saved[BOOT])
+    saved = {p: read(p) for p in (NETPLAN, CONF)}
+    data = yaml.safe_load(saved[NETPLAN])
     points = data["network"]["wifis"][WLAN]["access-points"]
     if names[slot] != ssid:
         points.pop(names[slot], None)
-    points[ssid] = {"password": password} if password else {}
+    points[ssid] = {"password": psk(ssid, password)} if password else {}
     names[slot] = ssid
     new_yaml = yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode()
     new_conf = "".join("%s=%s\n" % (KEYS[s], shlex.quote(names[s])) for s in KEYS).encode()
@@ -128,8 +165,6 @@ def apply(req):
     ok = False
     sh("systemctl", "stop", "of-wifi-failover")
     try:
-        write(BOOT + ".bak", saved[BOOT])
-        write(BOOT, new_yaml)
         write(NETPLAN, new_yaml)
         write(CONF, new_conf, 0o644)
         ok = sh("netplan", "apply").returncode == 0 and try_connect(ssid)
@@ -151,9 +186,11 @@ def main():
         sys.exit("serve sudo")
     action = sys.argv[1] if len(sys.argv) > 1 else ""
     if action == "status":
-        result = current_names()
+        result = dict(current_names(), link=link())
     elif action == "scan":
         result = scan()
+    elif action == "protect":
+        result = {"changed": protect()}
     elif action == "apply":
         try:
             ok, message = apply(json.load(sys.stdin))

@@ -1,0 +1,57 @@
+#!/usr/bin/python3
+"""Terminale del pulsante "Terminale": GTK3 + VTE con barra di scorrimento GTK sempre visibile.
+Accetta gli stessi argomenti usati prima con xterm: -fa FONT -fs SIZE -bg COL -fg COL -cr COL."""
+import argparse
+import os
+
+os.environ["GTK_OVERLAY_SCROLLING"] = "0"  # barra classica, sempre visibile (prima di importare Gtk)
+os.environ.setdefault("NO_AT_BRIDGE", "1")
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("Vte", "2.91")
+from gi.repository import Gdk, GLib, Gtk, Pango, Vte
+
+p = argparse.ArgumentParser()
+p.add_argument("-fa", default="DejaVu Sans Mono")
+p.add_argument("-fs", default="14")
+p.add_argument("-bg", default="#000000")
+p.add_argument("-fg", default="#e6e6e6")
+p.add_argument("-cr", default=None)
+a = p.parse_args()
+
+GLib.set_prgname("joggler-term")  # WM_CLASS usata dalla barra
+
+
+def rgba(s):
+    c = Gdk.RGBA()
+    c.parse(s)
+    return c
+
+
+term = Vte.Terminal()
+term.set_font(Pango.FontDescription("%s %s" % (a.fa, a.fs)))
+term.set_colors(rgba(a.fg), rgba(a.bg), None)
+term.set_color_cursor(rgba(a.cr or a.fg))
+term.set_scrollback_lines(2000)
+term.set_scroll_on_keystroke(True)
+term.set_scroll_on_output(False)
+
+shell = os.environ.get("SHELL") or "/bin/bash"
+term.spawn_async(Vte.PtyFlags.DEFAULT, os.path.expanduser("~"), [shell], None,
+                 GLib.SpawnFlags.DEFAULT, None, None, -1, None, None, None)
+
+sb = Gtk.Scrollbar(orientation=Gtk.Orientation.VERTICAL, adjustment=term.get_vadjustment())
+box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+box.pack_start(term, True, True, 0)
+box.pack_start(sb, False, False, 0)
+
+win = Gtk.Window(title="Terminale")
+win.set_default_size(800, 432)
+win.add(box)
+win.connect("destroy", Gtk.main_quit)
+term.connect("child-exited", lambda *_: win.destroy())
+win.show_all()
+term.grab_focus()
+Gtk.main()

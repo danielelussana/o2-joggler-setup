@@ -10,6 +10,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gtk, WebKit2, GLib
+from joggler_i18n import t
 
 H = os.path.expanduser("~")
 DEFAULT_HOME = "https://lite.duckduckgo.com/lite/"
@@ -68,7 +69,7 @@ class Browser(Gtk.Window):
         super().__init__()
         self.set_wmclass("joggler-browser", "Joggler-browser")
         self.set_title("Browser")
-        self.set_default_size(800, 424)
+        self.set_default_size(800, 432)
         self.kbd = None
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
@@ -151,7 +152,7 @@ class Browser(Gtk.Window):
             self.list_box.remove(child)
         items = load_bookmarks()
         if not items:
-            lab = Gtk.Label(label="Nessun segnalibro." + chr(10) + "Apri una pagina e tocca ☆ per aggiungerla.")
+            lab = Gtk.Label(label=t("Nessun segnalibro.\nApri una pagina e tocca ☆ per aggiungerla."))
             lab.set_margin_top(40)
             self.list_box.pack_start(lab, False, False, 0)
         for title, url in items:
