@@ -6,6 +6,10 @@
 
 Customisations for an O2 Joggler: a touch kiosk interface with a top bar, a web browser with address bar, a terminal, a file manager, a clock desktop, screen power saving, an on-screen keyboard, a video stream viewer, a photo frame, a public file share, on-screen settings and Wi-Fi failover. The interface is available in Italian, English, French, German, Spanish and Portuguese. Code comments and the full inventory ([APPLICAZIONI.md](APPLICAZIONI.md)) are in Italian.
 
+| Desktop | System menu |
+|---|---|
+| ![Desktop with clock and wallpaper](docs/screenshot-desktop.png) | ![System menu](docs/screenshot-system.png) |
+
 ### Based on OpenFrame
 This project is **not** an operating system. It builds on the Debian image for OpenFrame devices by birdslikewires: [openframe-linux](https://github.com/birdslikewires/openframe-linux/blob/main/README.md). Install that image first, following its instructions; this repository only adds the interface and settings on top of it. OpenFrame's own components keep their own licences.
 
@@ -79,6 +83,10 @@ Not included: passwords, the author's network names and addresses, SSH keys, bro
 ## Italiano
 
 Personalizzazioni di un O2 Joggler: interfaccia kiosk touch con barra in alto, browser con barra degli indirizzi, terminale, file manager, desktop con orologio, risparmio schermo, tastiera a schermo, visualizzazione di un flusso video, cornice digitale, cartella condivisa pubblica, impostazioni a schermo e failover Wi-Fi. L'interfaccia è in italiano, inglese, francese, tedesco, spagnolo e portoghese. L'inventario completo è in [APPLICAZIONI.md](APPLICAZIONI.md).
+
+| Desktop | Menu Sistema |
+|---|---|
+| ![Desktop con orologio e sfondo](docs/screenshot-desktop.png) | ![Menu Sistema](docs/screenshot-system.png) |
 
 ### Basato su OpenFrame
 Questo progetto **non** è un sistema operativo. Si appoggia all'immagine Debian per i dispositivi OpenFrame di birdslikewires: [openframe-linux](https://github.com/birdslikewires/openframe-linux/blob/main/README.md). Va installata prima quell'immagine, seguendo le sue istruzioni; questo repository aggiunge solo interfaccia e impostazioni. I componenti di OpenFrame mantengono le proprie licenze.
