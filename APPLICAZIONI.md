@@ -89,4 +89,4 @@ Altri strumenti installati: `htop`, `mpg123`, `alsa-utils`, `gxmessage`, `xwallp
 - Pacchetti aggiunti: `gir1.2-vte-2.91`, `pcmanfm`, `elementary-xfce-icon-theme`.
 
 ## Aggiunte del 10 dicembre 2026
-- Touch con driver `evdev` (`xserver-xorg-input-evdev`) e `/etc/X11/xorg.conf.d/50-joggler-touch.conf`: tocco lungo (700 ms, spostamento sotto 20 unità) = tasto destro. La calibrazione (`~/bin/calibra`, `xinput_calibrator`) scrive ora le proprietà `Evdev Axis Calibration`.
+- Touch con driver `evdev` (`xserver-xorg-input-evdev`) e `/etc/X11/xorg.conf.d/50-joggler-touch.conf`: tocco lungo (700 ms, dito fermo entro 800 unità del touch, circa 20 pixel; il touch va da 0 a 32639) = tasto destro. La calibrazione (`~/bin/calibra`, `xinput_calibrator`) scrive ora le proprietà `Evdev Axis Calibration`.
