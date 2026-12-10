@@ -15,7 +15,7 @@ for pkg in \
     matchbox-window-manager matchbox-keyboard python3-tk libxss1 xdotool xwallpaper xterm \
     netsurf-gtk python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 mpv curl samba python3-pygame python3-pil \
     xinput xinput-calibrator fonts-dejavu-core mpg123 alsa-utils htop \
-    gir1.2-vte-2.91 pcmanfm elementary-xfce-icon-theme; do
+    gir1.2-vte-2.91 pcmanfm elementary-xfce-icon-theme xserver-xorg-input-evdev; do
     sudo apt-get install -y --no-install-recommends "$pkg"
 done
 
@@ -55,6 +55,8 @@ sudo install -D -m 644 "$SRC/system/etc/systemd/system/of-wifi-failover.service"
 sudo install -D -m 755 "$SRC/system/usr/local/sbin/of-wifi-failover" /usr/local/sbin/of-wifi-failover
 sudo install -D -m 755 "$SRC/system/usr/local/sbin/joggler-wifi" /usr/local/sbin/joggler-wifi
 sudo install -D -m 755 "$SRC/system/usr/local/sbin/joggler-netplan" /usr/local/sbin/joggler-netplan
+# touch: tocco lungo = tasto destro (driver evdev); vale dal prossimo avvio di X
+sudo install -D -m 644 "$SRC/system/etc/X11/xorg.conf.d/50-joggler-touch.conf" /etc/X11/xorg.conf.d/50-joggler-touch.conf
 sudo install -D -m 644 "$SRC/system/etc/systemd/system/of-netplan.service.d/10-joggler.conf" \
     /etc/systemd/system/of-netplan.service.d/10-joggler.conf
 # mDNS: risoluzione dei nomi .local / resolve .local names

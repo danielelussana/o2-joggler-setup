@@ -87,3 +87,6 @@ Altri strumenti installati: `htop`, `mpg123`, `alsa-utils`, `gxmessage`, `xwallp
 - Sfondo in `~/public/wallpaper/` (ignorata dal photoframe), applicato e convertito in automatico.
 - Wi-Fi: nessuna copia in `/boot`, password salvata come PSK (`joggler-wifi protect`, `joggler-netplan`).
 - Pacchetti aggiunti: `gir1.2-vte-2.91`, `pcmanfm`, `elementary-xfce-icon-theme`.
+
+## Aggiunte del 10 dicembre 2026
+- Touch con driver `evdev` (`xserver-xorg-input-evdev`) e `/etc/X11/xorg.conf.d/50-joggler-touch.conf`: tocco lungo (700 ms, spostamento sotto 20 unità) = tasto destro. La calibrazione (`~/bin/calibra`, `xinput_calibrator`) scrive ora le proprietà `Evdev Axis Calibration`.

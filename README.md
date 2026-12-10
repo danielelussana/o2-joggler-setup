@@ -32,7 +32,7 @@ The installer has only been syntax-checked, not yet run on a fresh system.
 ### Manual steps
 1. **Wi-Fi:** before the first boot, put your networks in `/boot/network.yaml` as OpenFrame expects (template: `examples/network.yaml.example`). `install.sh` then removes the file from `/boot` (see below). Later changes are made from *System > Wi-Fi network*.
 2. **Wi-Fi failover:** set the same network names in `/etc/of-wifi-failover.conf`, then `sudo systemctl restart of-wifi-failover`.
-3. **Touch:** press *System > Calibrate touch*.
+3. **Touch:** press *System > Calibrate touch*. A long touch (0.7 s, finger still) acts as the right mouse button, for context menus such as the file manager's: `/etc/X11/xorg.conf.d/50-joggler-touch.conf` switches the touchscreen to the `evdev` driver, because `libinput` has no such option. Short taps register when the finger is lifted.
 4. Everything else can be set from the *System* menu.
 
 ### The System menu
@@ -110,7 +110,7 @@ Dell'installer è stata controllata solo la sintassi: non è ancora stato esegui
 ### Passi manuali
 1. **Wi-Fi:** prima del primo avvio, scrivere le reti in `/boot/network.yaml` come prevede OpenFrame (modello: `examples/network.yaml.example`). `install.sh` poi toglie il file da `/boot` (vedi sotto). I cambi successivi si fanno da *Sistema > Rete Wi-Fi*.
 2. **Failover Wi-Fi:** inserire gli stessi nomi di rete in `/etc/of-wifi-failover.conf`, poi `sudo systemctl restart of-wifi-failover`.
-3. **Touch:** premere *Sistema > Calibra touch*.
+3. **Touch:** premere *Sistema > Calibra touch*. Un tocco lungo (0,7 s, dito fermo) vale come tasto destro del mouse, per i menu contestuali come quelli del file manager: `/etc/X11/xorg.conf.d/50-joggler-touch.conf` passa il touch al driver `evdev`, perché `libinput` non ha questa opzione. I tocchi brevi valgono quando si alza il dito.
 4. Tutto il resto si regola dal menu *Sistema*.
 
 ### Il menu Sistema
